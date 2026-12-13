@@ -1,0 +1,1901 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Sound Loom · 声景织布机</title>
+  <meta name="description" content="Pure offline Web Audio spatial soundscape synthesizer — drag acoustic orbs to weave rain, fireplace, ocean, pine wind & focus pulses." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230b1220'/%3E%3Ccircle cx='32' cy='32' r='20' fill='none' stroke='%2338bdf8' stroke-width='2.5' stroke-dasharray='4 4'/%3E%3Ccircle cx='32' cy='32' r='10' fill='none' stroke='%23f59e0b' stroke-width='2.5'/%3E%3Ccircle cx='32' cy='32' r='3.5' fill='%23e2e8f0'/%3E%3C/svg%3E" />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #080c14;
+      --bg-card: rgba(15, 22, 36, 0.84);
+      --bg-solid: #0f1624;
+      --bg-hover: rgba(30, 41, 59, 0.62);
+      --border: rgba(148, 163, 184, 0.14);
+      --border-strong: rgba(148, 163, 184, 0.28);
+      --text: #eef2f7;
+      --muted: #94a3b8;
+      --dim: #64748b;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.16);
+      --warm: #f59e0b;
+      --warm-soft: rgba(245, 158, 11, 0.16);
+      --ok: #34d399;
+      --ok-soft: rgba(52, 211, 153, 0.16);
+      --shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+      --sans: system-ui, -apple-system, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+      --mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
+    }
+
+    body.light {
+      color-scheme: light;
+      --bg: #f3f5f8;
+      --bg-card: rgba(255, 255, 255, 0.9);
+      --bg-solid: #ffffff;
+      --bg-hover: rgba(226, 232, 240, 0.68);
+      --border: rgba(15, 23, 42, 0.1);
+      --border-strong: rgba(15, 23, 42, 0.18);
+      --text: #0f172a;
+      --muted: #475569;
+      --dim: #64748b;
+      --accent: #0284c7;
+      --accent-soft: rgba(2, 132, 199, 0.12);
+      --warm: #d97706;
+      --warm-soft: rgba(217, 119, 6, 0.13);
+      --ok: #059669;
+      --ok-soft: rgba(5, 150, 105, 0.12);
+      --shadow: 0 20px 44px rgba(15, 23, 42, 0.1);
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font: 13px/1.45 var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .shell {
+      max-width: 1180px;
+      margin: 0 auto;
+      min-height: 100vh;
+      padding: 16px 20px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    /* Header */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: radial-gradient(circle at 30% 30%, rgba(56, 189, 248, 0.28), rgba(245, 158, 11, 0.14));
+      border: 1px solid var(--border-strong);
+      display: grid;
+      place-items: center;
+      color: var(--accent);
+    }
+
+    .brand-title { font-size: 16px; font-weight: 600; letter-spacing: -0.3px; }
+    .brand-sub { font-size: 11.5px; color: var(--muted); }
+
+    .top-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      appearance: none;
+      height: 32px;
+      padding: 0 12px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text);
+      font: 500 12px/1 var(--sans);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+    }
+
+    .btn:hover { background: var(--bg-hover); border-color: var(--border-strong); }
+    .btn:active { transform: translateY(0.5px); }
+
+    .btn-play {
+      height: 34px;
+      padding: 0 16px;
+      border-radius: 99px;
+      background: var(--accent-soft);
+      border-color: rgba(56, 189, 248, 0.4);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .btn-play.playing {
+      background: var(--ok-soft);
+      border-color: rgba(52, 211, 153, 0.45);
+      color: var(--ok);
+    }
+
+    .master-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      height: 32px;
+      padding: 0 11px;
+      border-radius: 9px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 4px;
+      border-radius: 99px;
+      background: var(--border-strong);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 2px solid var(--bg-solid);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    }
+
+    /* Scene Ribbon */
+    .scenes-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .scene-pills {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .scene-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--muted);
+      padding: 6px 12px;
+      border-radius: 99px;
+      font: 500 12px/1 var(--sans);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+
+    .scene-btn:hover { color: var(--text); border-color: var(--border-strong); }
+    .scene-btn.active {
+      background: var(--accent-soft);
+      border-color: rgba(56, 189, 248, 0.4);
+      color: var(--accent);
+    }
+
+    .scene-del {
+      font-size: 10px;
+      opacity: 0.6;
+      margin-left: 2px;
+      padding: 0 2px;
+    }
+
+    .scene-del:hover { opacity: 1; }
+
+    /* Main Workspace Grid */
+    .workspace {
+      flex: 1;
+      display: grid;
+      grid-template-columns: minmax(340px, 1.25fr) minmax(300px, 0.95fr);
+      gap: 14px;
+      min-height: 460px;
+    }
+
+    .panel {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .stage-panel {
+      position: relative;
+      min-height: 440px;
+    }
+
+    #loomCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      min-height: 440px;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    #loomCanvas.dragging { cursor: grabbing; }
+
+    .stage-hud {
+      position: absolute;
+      left: 14px;
+      right: 14px;
+      bottom: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .hud-pill {
+      padding: 5px 10px;
+      border-radius: 99px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(10px);
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    /* Right Console */
+    .console-panel {
+      padding: 14px 16px;
+      gap: 14px;
+    }
+
+    .sec-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .sec-title {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--dim);
+    }
+
+    .fader-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .fader-card {
+      padding: 9px 10px;
+      border-radius: 11px;
+      border: 1px solid var(--border);
+      background: rgba(128, 148, 180, 0.04);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .fader-card.on {
+      border-color: var(--border-strong);
+      background: rgba(56, 189, 248, 0.05);
+    }
+
+    .fader-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .fader-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 500;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .orb-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex: 0 0 auto;
+    }
+
+    .fader-val {
+      font: 500 11px var(--mono);
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .fader-range { width: 100%; }
+
+    /* Flow Timer Card */
+    .timer-box {
+      margin-top: auto;
+      padding: 12px 13px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: rgba(128, 148, 180, 0.04);
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .timer-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .timer-clock {
+      font: 600 22px/1 var(--mono);
+      letter-spacing: -0.5px;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+    }
+
+    .timer-presets {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+
+    .t-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--muted);
+      border-radius: 7px;
+      padding: 4px 8px;
+      font: 500 11px var(--mono);
+      cursor: pointer;
+    }
+
+    .t-btn.active {
+      background: var(--warm-soft);
+      border-color: rgba(245, 158, 11, 0.4);
+      color: var(--warm);
+    }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 20px;
+      transform: translateX(-50%) translateY(14px);
+      opacity: 0;
+      pointer-events: none;
+      padding: 8px 14px;
+      border-radius: 99px;
+      background: var(--bg-solid);
+      border: 1px solid var(--border-strong);
+      box-shadow: var(--shadow);
+      font-size: 12px;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    /* Pure Focus Mode (Distraction-Free Countdown) */
+    .focus-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 28px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    body.focus-mode { overflow: hidden; }
+    body.focus-mode .topbar,
+    body.focus-mode .scenes-bar,
+    body.focus-mode .console-panel,
+    body.focus-mode .stage-hud { display: none; }
+
+    body.focus-mode .shell {
+      max-width: none;
+      padding: 0;
+      height: 100vh;
+      gap: 0;
+    }
+
+    body.focus-mode .workspace {
+      grid-template-columns: 1fr;
+      min-height: 100vh;
+    }
+
+    body.focus-mode .stage-panel {
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
+      background: transparent;
+      height: 100vh;
+    }
+
+    body.focus-mode #loomCanvas {
+      height: 100vh;
+      opacity: 0.24;
+      pointer-events: none;
+      filter: blur(1.5px);
+      transition: opacity 0.6s ease, filter 0.6s ease;
+    }
+
+    body.focus-mode .focus-overlay {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .focus-dial {
+      position: relative;
+      width: min(330px, 78vw);
+      height: min(330px, 78vw);
+      display: grid;
+      place-items: center;
+    }
+
+    .focus-ring {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      transform: rotate(-90deg);
+    }
+
+    .focus-ring-bg {
+      fill: none;
+      stroke: var(--border);
+      stroke-width: 2;
+    }
+
+    .focus-ring-prog {
+      fill: none;
+      stroke: var(--accent);
+      stroke-width: 2.5;
+      stroke-linecap: round;
+      transition: stroke-dashoffset 0.9s linear;
+    }
+
+    .focus-center {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      text-align: center;
+      user-select: none;
+    }
+
+    .focus-digits {
+      font: 300 clamp(58px, 11vw, 94px)/1 var(--mono);
+      letter-spacing: -2.5px;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+    }
+
+    .focus-scene {
+      font-size: 12.5px;
+      letter-spacing: 0.4px;
+      color: var(--muted);
+      opacity: 0.8;
+    }
+
+    .focus-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      opacity: 0.24;
+      transition: opacity 0.25s ease;
+    }
+
+    .focus-actions:hover,
+    .focus-actions:focus-within { opacity: 1; }
+
+    .focus-btn {
+      appearance: none;
+      height: 34px;
+      padding: 0 16px;
+      border-radius: 99px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-card);
+      backdrop-filter: blur(12px);
+      color: var(--text);
+      font: 500 12px/1 var(--sans);
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .focus-btn:hover { background: var(--bg-hover); border-color: var(--accent); }
+
+    /* Glassmorphic Save Mix Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      background: rgba(2, 6, 23, 0.56);
+      backdrop-filter: blur(8px);
+      display: grid;
+      place-items: center;
+      padding: 16px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+
+    .modal-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .modal-card {
+      width: min(390px, 100%);
+      background: var(--bg-solid);
+      border: 1px solid var(--border-strong);
+      border-radius: 16px;
+      box-shadow: var(--shadow);
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      transform: translateY(10px) scale(0.97);
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .modal-backdrop.open .modal-card {
+      transform: translateY(0) scale(1);
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .modal-title { font-size: 15px; font-weight: 600; color: var(--text); }
+    .modal-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+
+    .modal-close {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 15px;
+      line-height: 1;
+      padding: 4px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    .modal-close:hover { color: var(--text); background: var(--bg-hover); }
+
+    .modal-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .modal-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 9px;
+      border-radius: 99px;
+      background: rgba(128, 148, 180, 0.08);
+      border: 1px solid var(--border);
+      font-size: 11px;
+      color: var(--text);
+    }
+
+    .modal-chip-pct {
+      font-family: var(--mono);
+      color: var(--muted);
+      font-size: 10.5px;
+    }
+
+    .modal-input {
+      width: 100%;
+      height: 38px;
+      padding: 0 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      color: var(--text);
+      font: 13px var(--sans);
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .modal-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--accent-soft);
+    }
+
+    .modal-foot {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    .btn-accent {
+      background: var(--accent-soft);
+      border-color: rgba(56, 189, 248, 0.42);
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .btn-accent:hover { background: rgba(56, 189, 248, 0.24); }
+
+    @media (max-width: 820px) {
+      .workspace { grid-template-columns: 1fr; }
+      .stage-panel, #loomCanvas { min-height: 360px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <circle cx="12" cy="12" r="9" stroke-dasharray="3 3" opacity="0.7" />
+            <circle cx="12" cy="12" r="4.5" />
+            <circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" />
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title" id="tTitle">Sound Loom</div>
+          <div class="brand-sub" id="tSub">Spatial Ambient Synthesizer · 100% Offline</div>
+        </div>
+      </div>
+
+      <div class="top-controls">
+        <button class="btn btn-play" id="btnPlay">
+          <span id="playIcon">▶</span>
+          <span id="playLabel">Play</span>
+        </button>
+
+        <label class="master-wrap">
+          <span id="lMaster">Master</span>
+          <input id="masterSlider" type="range" min="0" max="100" value="75" style="width:76px" />
+          <span id="masterVal" style="font-family:var(--mono);min-width:28px;text-align:right">75%</span>
+        </label>
+
+        <button class="btn" id="btnSaveScene">+ Save Mix</button>
+        <button class="btn" id="btnLang">中文</button>
+        <button class="btn" id="btnTheme" title="Toggle theme">◐</button>
+      </div>
+    </header>
+
+    <div class="scenes-bar">
+      <div class="scene-pills" id="scenePills"></div>
+    </div>
+
+    <main class="workspace">
+      <section class="panel stage-panel">
+        <canvas id="loomCanvas"></canvas>
+        <div class="stage-hud">
+          <span class="hud-pill" id="hudHint">Drag orbs closer to center for louder, brighter sound · L/R = stereo</span>
+          <span class="hud-pill" id="hudStatus">Idle</span>
+        </div>
+      </section>
+
+      <section class="panel console-panel">
+        <div class="sec-head">
+          <span class="sec-title" id="tChannels">Acoustic Layers</span>
+          <button class="t-btn" id="btnRandom">✦ Drift</button>
+        </div>
+
+        <div class="fader-grid" id="faderGrid"></div>
+
+        <div class="timer-box">
+          <div class="sec-head">
+            <span class="sec-title" id="tTimer">Flow Timer (Gentle Fade-Out)</span>
+            <button class="t-btn" id="btnTimerToggle">Start</button>
+          </div>
+          <div class="timer-row">
+            <div class="timer-clock" id="timerClock">25:00</div>
+            <div class="timer-presets" id="timerPresets">
+              <button class="t-btn" data-min="15">15m</button>
+              <button class="t-btn active" data-min="25">25m</button>
+              <button class="t-btn" data-min="45">45m</button>
+              <button class="t-btn" data-min="60">60m</button>
+              <button class="t-btn" data-min="0">∞</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div class="focus-overlay" id="focusOverlay" aria-hidden="true">
+    <div class="focus-dial">
+      <svg class="focus-ring" viewBox="0 0 220 220" aria-hidden="true">
+        <circle class="focus-ring-bg" cx="110" cy="110" r="102" />
+        <circle class="focus-ring-prog" id="focusRingProg" cx="110" cy="110" r="102" stroke-dasharray="640.88" stroke-dashoffset="0" />
+      </svg>
+      <div class="focus-center">
+        <div class="focus-digits" id="focusDigits">25:00</div>
+        <div class="focus-scene" id="focusScene"></div>
+      </div>
+    </div>
+    <div class="focus-actions">
+      <button class="focus-btn" id="btnFocusAudio">Pause Sound</button>
+      <button class="focus-btn" id="btnFocusExit">Exit Focus</button>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="saveModal" aria-hidden="true">
+    <div class="modal-card" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <div>
+          <div class="modal-title" id="saveModalTitle">Save Soundscape Recipe</div>
+          <div class="modal-sub" id="saveModalSub">Capture current acoustic layers &amp; spatial layout</div>
+        </div>
+        <button class="modal-close" id="btnSaveClose" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-chips" id="savePreviewChips"></div>
+      <input class="modal-input" id="saveNameInput" type="text" maxlength="20" autocomplete="off" />
+      <div class="modal-foot">
+        <button class="btn" id="btnSaveCancel">Cancel</button>
+        <button class="btn btn-accent" id="btnSaveConfirm">Save Recipe</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+  (() => {
+    const STORAGE_KEY = 'sound-loom-v1';
+
+    const I18N = {
+      en: {
+        title: 'Sound Loom',
+        sub: 'Spatial Ambient Synthesizer · 100% Offline',
+        play: 'Weave Sound',
+        pause: 'Pause',
+        master: 'Master',
+        saveMix: '+ Save Mix',
+        langBtn: '中文',
+        channels: 'Acoustic Layers',
+        drift: '✦ Subtle Drift',
+        timer: 'Flow Timer (10s Gentle Fade)',
+        start: 'Start Focus',
+        stop: 'Reset',
+        exitFocus: 'Exit Focus (Esc)',
+        pauseSound: 'Pause Sound',
+        resumeSound: 'Resume Sound',
+        openFlow: 'Open Flow',
+        saveTitle: 'Save Soundscape Recipe',
+        saveSub: 'Stores current layers & spatial positions locally',
+        savePlaceholder: 'e.g. Late Night Coding…',
+        saveEmpty: 'No active layers — drag an orb into the ring first',
+        cancel: 'Cancel',
+        saveConfirm: 'Save Recipe',
+        hint: 'Drag orbs closer to center = louder & brighter · Left/Right = stereo',
+        idle: 'Paused · Space to play',
+        active: (n) => `Weaving ${n} active layer${n === 1 ? '' : 's'}`,
+        savedToast: (name) => `Saved mix "${name}"`,
+        timerDone: 'Flow session complete — sound gently faded out',
+        layers: {
+          rain: 'Window Rain',
+          fire: 'Fireplace',
+          ocean: 'Ocean Swell',
+          wind: 'Pine Wind',
+          brown: 'Brown Noise',
+          chimes: 'Night Chimes',
+          focus: '40Hz Focus',
+          loom: 'Wooden Loom',
+        },
+        scenes: {
+          hearth: 'Rainy Hearth',
+          flow: 'Deep Flow',
+          coast: 'Coastal Pines',
+          study: 'Midnight Study',
+          silence: 'Clear',
+        },
+      },
+      'zh-CN': {
+        title: 'Sound Loom · 声景织布机',
+        sub: '纯数学 Web Audio 空间声景合成器 · 完全离线',
+        play: '开启声景',
+        pause: '暂停',
+        master: '总音量',
+        saveMix: '+ 保存配方',
+        langBtn: 'EN',
+        channels: '声源轨道',
+        drift: '✦ 随机微调',
+        timer: '心流计时（结束前 10s 柔缓淡出）',
+        start: '进入心流',
+        stop: '重置',
+        exitFocus: '退出心流 (Esc)',
+        pauseSound: '暂停声景',
+        resumeSound: '继续声景',
+        openFlow: '自由心流',
+        saveTitle: '保存当前声景配方',
+        saveSub: '记录当前活跃声源与空间位置到本地浏览器',
+        savePlaceholder: '例如：雨夜写代码、午后阅读…',
+        saveEmpty: '当前没有开启的声源，先把光球拖进圆环里吧',
+        cancel: '取消',
+        saveConfirm: '保存配方',
+        hint: '越靠近圆心越清晰响亮 · 左右拖动调节空间声像 · 双击开关',
+        idle: '已暂停 · 按空格键播放',
+        active: (n) => `正在编织 ${n} 路声景`,
+        savedToast: (name) => `已保存配方「${name}」`,
+        timerDone: '心流时间结束，声景已柔缓淡出',
+        layers: {
+          rain: '窗外细雨',
+          fire: '壁炉炭火',
+          ocean: '深海潮汐',
+          wind: '松林晚风',
+          brown: '深棕噪声',
+          chimes: '星夜风铃',
+          focus: '40Hz 专注',
+          loom: '木质节拍',
+        },
+        scenes: {
+          hearth: '雨夜壁炉',
+          flow: '深潜专注',
+          coast: '海边松林',
+          study: '深夜书房',
+          silence: '清空',
+        },
+      },
+    };
+
+    // Normalized spatial coordinates: (x, y) in [-1, 1], radius r = hypot(x, y)
+    // r <= 0.92 => active; closer to 0 => higher gain & brighter filter
+    const LAYER_DEFS = [
+      { id: 'rain',   color: '#38bdf8', angle: -2.4 },
+      { id: 'fire',   color: '#f59e0b', angle: -1.6 },
+      { id: 'ocean',  color: '#0ea5e9', angle: -0.8 },
+      { id: 'wind',   color: '#34d399', angle:  0.0 },
+      { id: 'brown',  color: '#a78bfa', angle:  0.8 },
+      { id: 'chimes', color: '#f472b6', angle:  1.6 },
+      { id: 'focus',  color: '#c084fc', angle:  2.4 },
+      { id: 'loom',   color: '#fb923c', angle:  3.14 },
+    ];
+
+    const BUILTIN_SCENES = {
+      hearth:  { rain: { x: -0.32, y: -0.26 }, fire: { x: 0.24, y: -0.22 }, brown: { x: 0.0, y: 0.56 } },
+      flow:    { brown: { x: 0.0, y: 0.24 }, focus: { x: -0.34, y: 0.34 }, rain: { x: 0.44, y: -0.34 } },
+      coast:   { ocean: { x: -0.28, y: -0.24 }, wind: { x: 0.34, y: -0.18 }, chimes: { x: 0.22, y: 0.46 } },
+      study:   { rain: { x: -0.36, y: -0.22 }, loom: { x: 0.26, y: 0.28 }, fire: { x: 0.42, y: -0.32 } },
+      silence: {},
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    const state = {
+      lang: (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh-CN' : 'en',
+      theme: (() => {
+        const q = new URLSearchParams(location.search).get('theme');
+        if (q === 'light' || q === 'dark') return q;
+        return window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+      })(),
+      playing: false,
+      master: 0.75,
+      activeScene: 'hearth',
+      customScenes: {},
+      orbs: {}, // id -> { x, y, level }
+      timerMin: 25,
+      timerLeft: 25 * 60,
+      timerElapsed: 0,
+      timerRunning: false,
+    };
+
+    const L = () => I18N[state.lang] || I18N.en;
+
+    function orbRestPos(def) {
+      return { x: Math.cos(def.angle) * 1.06, y: Math.sin(def.angle) * 1.06 };
+    }
+
+    function levelFromPos(x, y) {
+      const r = Math.hypot(x, y);
+      if (r >= 0.94) return 0;
+      const norm = Math.max(0, Math.min(1, 1 - r / 0.94));
+      return Math.round(Math.pow(norm, 1.15) * 100) / 100;
+    }
+
+    function posFromLevel(def, level, prevX, prevY) {
+      if (level <= 0.01) return orbRestPos(def);
+      const ang = (prevX || prevY) ? Math.atan2(prevY, prevX) : def.angle;
+      const r = (1 - Math.pow(Math.min(1, level), 1 / 1.15)) * 0.94;
+      return { x: Math.cos(ang) * r, y: Math.sin(ang) * r };
+    }
+
+    function loadSaved() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+        if (raw.customScenes && typeof raw.customScenes === 'object') {
+          state.customScenes = raw.customScenes;
+        }
+        if (typeof raw.master === 'number') state.master = Math.max(0, Math.min(1, raw.master));
+        if (raw.orbs && typeof raw.orbs === 'object') {
+          for (const def of LAYER_DEFS) {
+            const p = raw.orbs[def.id];
+            if (p && typeof p.x === 'number' && typeof p.y === 'number') {
+              state.orbs[def.id] = { x: p.x, y: p.y, level: levelFromPos(p.x, p.y) };
+            }
+          }
+          state.activeScene = raw.activeScene || '';
+          return;
+        }
+      } catch (_) {}
+      applyScene('hearth', false);
+    }
+
+    function persist() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          master: state.master,
+          activeScene: state.activeScene,
+          customScenes: state.customScenes,
+          orbs: state.orbs,
+        }));
+      } catch (_) {}
+    }
+
+    function applyScene(key, save = true) {
+      const preset = BUILTIN_SCENES[key] || state.customScenes[key];
+      if (!preset) return;
+      state.activeScene = key;
+      for (const def of LAYER_DEFS) {
+        const p = preset[def.id] || orbRestPos(def);
+        state.orbs[def.id] = { x: p.x, y: p.y, level: levelFromPos(p.x, p.y) };
+      }
+      if (save) persist();
+      syncAudioParams();
+      renderScenes();
+      renderFaders();
+      updateHudStatus();
+    }
+
+    // ---------------- Pure Procedural Web Audio Engine ----------------
+
+    let ctx = null;
+    let masterGain = null;
+    let analyser = null;
+    let freqData = null;
+    const channels = {}; // id -> { gain, filter, panner }
+    const timers = [];
+
+    function makeNoiseBuffer(audioCtx, type, seconds = 5) {
+      const len = audioCtx.sampleRate * seconds;
+      const buf = audioCtx.createBuffer(2, len, audioCtx.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const out = buf.getChannelData(ch);
+        if (type === 'pink') {
+          let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+          for (let i = 0; i < len; i++) {
+            const w = Math.random() * 2 - 1;
+            b0 = 0.99886 * b0 + w * 0.0555179;
+            b1 = 0.99332 * b1 + w * 0.0750759;
+            b2 = 0.96900 * b2 + w * 0.1538520;
+            b3 = 0.86650 * b3 + w * 0.3104856;
+            b4 = 0.55000 * b4 + w * 0.5329522;
+            b5 = -0.7616 * b5 - w * 0.0168980;
+            out[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.045;
+            b6 = w * 0.115926;
+          }
+        } else {
+          let last = 0;
+          for (let i = 0; i < len; i++) {
+            const w = Math.random() * 2 - 1;
+            last = (last + 0.02 * w) / 1.02;
+            out[i] = last * 1.85;
+          }
+        }
+      }
+      return buf;
+    }
+
+    function createBus(id) {
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 3200;
+      const panner = ctx.createStereoPanner();
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      filter.connect(panner);
+      panner.connect(gain);
+      gain.connect(masterGain);
+      channels[id] = { filter, panner, gain };
+      return filter;
+    }
+
+    function initAudio() {
+      if (ctx) return;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      ctx = new AC();
+
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -16;
+      comp.ratio.value = 4;
+
+      masterGain = ctx.createGain();
+      masterGain.gain.value = 0.0001;
+
+      analyser = ctx.createAnalyser();
+      analyser.fftSize = 128;
+      analyser.smoothingTimeConstant = 0.84;
+      freqData = new Uint8Array(analyser.frequencyBinCount);
+
+      masterGain.connect(comp);
+      comp.connect(analyser);
+      analyser.connect(ctx.destination);
+
+      const pinkBuf = makeNoiseBuffer(ctx, 'pink', 6);
+      const brownBuf = makeNoiseBuffer(ctx, 'brown', 6);
+
+      const loopBuf = (buf, rate = 1) => {
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+        src.playbackRate.value = rate;
+        src.start();
+        return src;
+      };
+
+      // 1. Rain: soft bandpass pink noise + subtle high rolloff
+      {
+        const bus = createBus('rain');
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = 1150;
+        bp.Q.value = 0.55;
+        const g = ctx.createGain();
+        g.gain.value = 0.95;
+        loopBuf(pinkBuf).connect(bp).connect(g).connect(bus);
+      }
+
+      // 2. Fireplace: warm brown rumble + stochastic wood crackle sparks
+      {
+        const bus = createBus('fire');
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = 170;
+        const bedGain = ctx.createGain();
+        bedGain.gain.value = 0.72;
+        loopBuf(brownBuf, 0.85).connect(lp).connect(bedGain).connect(bus);
+
+        timers.push(setInterval(() => {
+          if (!state.playing || !ctx) return;
+          const lv = state.orbs.fire?.level || 0;
+          if (lv < 0.04 || Math.random() > 0.42) return;
+          const now = ctx.currentTime;
+          const dur = 0.008 + Math.random() * 0.014;
+          const b = ctx.createBuffer(1, Math.floor(ctx.sampleRate * dur), ctx.sampleRate);
+          const d = b.getChannelData(0);
+          for (let i = 0; i < d.length; i++) {
+            d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (d.length * 0.25));
+          }
+          const src = ctx.createBufferSource();
+          src.buffer = b;
+          const bp = ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.frequency.value = 2200 + Math.random() * 2800;
+          bp.Q.value = 1.8;
+          const cg = ctx.createGain();
+          cg.gain.value = 0.18 + Math.random() * 0.25;
+          src.connect(bp).connect(cg).connect(bus);
+          src.start(now);
+        }, 120));
+      }
+
+      // 3. Ocean: slow breathing LFO sweeping lowpass + amplitude
+      {
+        const bus = createBus('ocean');
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = 340;
+        const swellGain = ctx.createGain();
+        swellGain.gain.value = 0.45;
+
+        const lfo = ctx.createOscillator();
+        lfo.frequency.value = 0.085;
+        const lfoFreq = ctx.createGain();
+        lfoFreq.gain.value = 240;
+        const lfoAmp = ctx.createGain();
+        lfoAmp.gain.value = 0.28;
+        lfo.connect(lfoFreq).connect(lp.frequency);
+        lfo.connect(lfoAmp).connect(swellGain.gain);
+        lfo.start();
+
+        loopBuf(brownBuf, 0.9).connect(lp).connect(swellGain).connect(bus);
+      }
+
+      // 4. Pine Wind: dual resonant moving bandpass filters
+      {
+        const bus = createBus('wind');
+        [340, 690].forEach((freq, idx) => {
+          const bp = ctx.createBiquadFilter();
+          bp.type = 'bandpass';
+          bp.frequency.value = freq;
+          bp.Q.value = 3.4;
+          const lfo = ctx.createOscillator();
+          lfo.frequency.value = idx === 0 ? 0.06 : 0.105;
+          const lg = ctx.createGain();
+          lg.gain.value = idx === 0 ? 90 : 140;
+          lfo.connect(lg).connect(bp.frequency);
+          lfo.start();
+          const wg = ctx.createGain();
+          wg.gain.value = idx === 0 ? 0.55 : 0.32;
+          loopBuf(pinkBuf, idx === 0 ? 1 : 0.95).connect(bp).connect(wg).connect(bus);
+        });
+      }
+
+      // 5. Brown Noise: velvety low-end focus blanket
+      {
+        const bus = createBus('brown');
+        const lp = ctx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = 230;
+        const g = ctx.createGain();
+        g.gain.value = 0.78;
+        loopBuf(brownBuf, 0.8).connect(lp).connect(g).connect(bus);
+      }
+
+      // 6. Night Chimes: sparse pentatonic harmonic glass bells
+      {
+        const bus = createBus('chimes');
+        const scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
+        timers.push(setInterval(() => {
+          if (!state.playing || !ctx) return;
+          const lv = state.orbs.chimes?.level || 0;
+          if (lv < 0.05 || Math.random() > 0.34) return;
+          const now = ctx.currentTime;
+          const f = scale[Math.floor(Math.random() * scale.length)];
+          const osc = ctx.createOscillator();
+          osc.type = 'sine';
+          osc.frequency.value = f;
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.0001, now);
+          g.gain.linearRampToValueAtTime(0.065, now + 0.04);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + 3.2);
+          osc.connect(g).connect(bus);
+          osc.start(now);
+          osc.stop(now + 3.3);
+        }, 1600));
+      }
+
+      // 7. 40Hz Focus Pulse: soft binaural sine pair (180Hz L / 220Hz R)
+      {
+        const bus = createBus('focus');
+        const merger = ctx.createChannelMerger(2);
+        [180, 220].forEach((f, ch) => {
+          const osc = ctx.createOscillator();
+          osc.type = 'sine';
+          osc.frequency.value = f;
+          const g = ctx.createGain();
+          g.gain.value = 0.055;
+          osc.connect(g).connect(merger, 0, ch);
+          osc.start();
+        });
+        merger.connect(bus);
+      }
+
+      // 8. Wooden Loom: gentle 60 BPM muffled wooden tick
+      {
+        const bus = createBus('loom');
+        let beat = 0;
+        timers.push(setInterval(() => {
+          if (!state.playing || !ctx) return;
+          const lv = state.orbs.loom?.level || 0;
+          if (lv < 0.05) return;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(beat % 2 === 0 ? 520 : 410, now);
+          osc.frequency.exponentialRampToValueAtTime(140, now + 0.045);
+          const g = ctx.createGain();
+          g.gain.setValueAtTime(0.0001, now);
+          g.gain.linearRampToValueAtTime(0.11, now + 0.005);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + 0.06);
+          osc.connect(g).connect(bus);
+          osc.start(now);
+          osc.stop(now + 0.07);
+          beat++;
+        }, 1000));
+      }
+    }
+
+    function syncAudioParams() {
+      if (!ctx) return;
+      const now = ctx.currentTime;
+      for (const def of LAYER_DEFS) {
+        const ch = channels[def.id];
+        const orb = state.orbs[def.id];
+        if (!ch || !orb) continue;
+        const lv = orb.level || 0;
+        const targetGain = lv > 0 ? Math.pow(lv, 1.45) * 0.85 : 0;
+        const cutoff = 420 + lv * 5200; // Closer orb = brighter, farther = warmer distance rolloff
+        const pan = Math.max(-0.85, Math.min(0.85, orb.x * 0.9));
+        ch.gain.gain.setTargetAtTime(targetGain, now, 0.08);
+        ch.filter.frequency.setTargetAtTime(cutoff, now, 0.08);
+        ch.panner.pan.setTargetAtTime(pan, now, 0.08);
+      }
+      if (state.playing) {
+        masterGain.gain.setTargetAtTime(state.master, now, 0.12);
+      }
+    }
+
+    async function togglePlay(forceState) {
+      const next = typeof forceState === 'boolean' ? forceState : !state.playing;
+      initAudio();
+      if (ctx.state === 'suspended') await ctx.resume();
+      const now = ctx.currentTime;
+      state.playing = next;
+      if (next) {
+        syncAudioParams();
+        masterGain.gain.cancelScheduledValues(now);
+        masterGain.gain.setTargetAtTime(state.master, now, 0.25);
+      } else {
+        masterGain.gain.cancelScheduledValues(now);
+        masterGain.gain.setTargetAtTime(0.0001, now, 0.18);
+      }
+      updatePlayBtn();
+      updateHudStatus();
+    }
+
+    // ---------------- Spatial Canvas ----------------
+
+    const canvas = $('loomCanvas');
+    const c2d = canvas.getContext('2d');
+    let cw = 520, ch = 460, dpr = 1;
+    let draggingId = null;
+    let hoveredId = null;
+    let lastClick = { id: '', t: 0 };
+
+    function geom() {
+      const cx = cw / 2;
+      const cy = ch / 2;
+      const R = Math.min(cw, ch) * 0.39;
+      return { cx, cy, R };
+    }
+
+    function resizeCanvas() {
+      const rect = canvas.parentElement.getBoundingClientRect();
+      cw = Math.max(280, Math.floor(rect.width));
+      ch = Math.max(320, Math.floor(rect.height));
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(cw * dpr);
+      canvas.height = Math.floor(ch * dpr);
+      c2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function hitOrb(mx, my) {
+      const { cx, cy, R } = geom();
+      let best = null, bestD = Infinity;
+      for (const def of LAYER_DEFS) {
+        const o = state.orbs[def.id];
+        if (!o) continue;
+        const ox = cx + o.x * R;
+        const oy = cy + o.y * R;
+        const d = Math.hypot(mx - ox, my - oy);
+        if (d <= 24 && d < bestD) {
+          best = def.id;
+          bestD = d;
+        }
+      }
+      return best;
+    }
+
+    function moveOrb(id, mx, my) {
+      const { cx, cy, R } = geom();
+      let nx = (mx - cx) / R;
+      let ny = (my - cy) / R;
+      const dist = Math.hypot(nx, ny);
+      if (dist > 1.12) {
+        nx = (nx / dist) * 1.12;
+        ny = (ny / dist) * 1.12;
+      }
+      state.orbs[id] = { x: nx, y: ny, level: levelFromPos(nx, ny) };
+      state.activeScene = '';
+      syncAudioParams();
+      updateFaderRow(id);
+      updateHudStatus();
+    }
+
+    function renderCanvas(ts) {
+      const t = ts / 1000;
+      const isLight = state.theme === 'light';
+      const { cx, cy, R } = geom();
+
+      c2d.clearRect(0, 0, cw, ch);
+
+      // Read live audio energy for breathing rings
+      let energy = 0;
+      if (state.playing && analyser && freqData) {
+        analyser.getByteFrequencyData(freqData);
+        let sum = 0;
+        for (let i = 0; i < 24; i++) sum += freqData[i];
+        energy = (sum / (24 * 255)) * state.master;
+      }
+
+      // Soft ambient backdrop glow
+      const bgGrad = c2d.createRadialGradient(cx, cy, 8, cx, cy, R * 1.15);
+      bgGrad.addColorStop(0, isLight ? 'rgba(2, 132, 199, 0.08)' : 'rgba(56, 189, 248, 0.10)');
+      bgGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      c2d.fillStyle = bgGrad;
+      c2d.beginPath();
+      c2d.arc(cx, cy, R * 1.15, 0, Math.PI * 2);
+      c2d.fill();
+
+      // Concentric acoustic distance rings
+      const ringColor = isLight ? 'rgba(15, 23, 42, 0.10)' : 'rgba(148, 163, 184, 0.14)';
+      [0.32, 0.64, 0.94].forEach((f, idx) => {
+        c2d.strokeStyle = ringColor;
+        c2d.lineWidth = idx === 2 ? 1.4 : 1;
+        c2d.setLineDash(idx === 2 ? [5, 5] : []);
+        c2d.beginPath();
+        c2d.arc(cx, cy, R * f + (state.playing ? energy * 8 * (idx + 1) : 0), 0, Math.PI * 2);
+        c2d.stroke();
+      });
+      c2d.setLineDash([]);
+
+      // Stereo axis hairline + L / R markers
+      c2d.strokeStyle = isLight ? 'rgba(15, 23, 42, 0.06)' : 'rgba(148, 163, 184, 0.07)';
+      c2d.beginPath();
+      c2d.moveTo(cx - R * 0.94, cy);
+      c2d.lineTo(cx + R * 0.94, cy);
+      c2d.moveTo(cx, cy - R * 0.94);
+      c2d.lineTo(cx, cy + R * 0.94);
+      c2d.stroke();
+
+      c2d.font = '600 10px ui-monospace, Menlo, monospace';
+      c2d.fillStyle = isLight ? 'rgba(71, 85, 105, 0.5)' : 'rgba(148, 163, 184, 0.45)';
+      c2d.textAlign = 'center';
+      c2d.textBaseline = 'middle';
+      c2d.fillText('L', cx - R * 0.94 - 14, cy);
+      c2d.fillText('R', cx + R * 0.94 + 14, cy);
+
+      // Center listener core
+      const coreR = 11 + energy * 9;
+      c2d.fillStyle = isLight ? 'rgba(2, 132, 199, 0.14)' : 'rgba(56, 189, 248, 0.18)';
+      c2d.beginPath();
+      c2d.arc(cx, cy, coreR + 6, 0, Math.PI * 2);
+      c2d.fill();
+      c2d.fillStyle = isLight ? '#0284c7' : '#38bdf8';
+      c2d.beginPath();
+      c2d.arc(cx, cy, 4.2, 0, Math.PI * 2);
+      c2d.fill();
+
+      // Draw acoustic tether threads + orbs
+      const labels = L().layers;
+      for (const def of LAYER_DEFS) {
+        const o = state.orbs[def.id];
+        if (!o) continue;
+        const ox = cx + o.x * R;
+        const oy = cy + o.y * R;
+        const active = o.level > 0.01;
+        const isHov = hoveredId === def.id || draggingId === def.id;
+
+        if (active) {
+          // Luminous weave thread to listener center
+          c2d.strokeStyle = def.color + (state.playing ? '66' : '33');
+          c2d.lineWidth = 1 + o.level * 1.6;
+          c2d.beginPath();
+          c2d.moveTo(cx, cy);
+          c2d.lineTo(ox, oy);
+          c2d.stroke();
+
+          // Breathing halo
+          const haloR = 16 + o.level * 14 + (state.playing ? Math.sin(t * 2.4 + def.angle) * 3 + energy * 12 : 0);
+          const g = c2d.createRadialGradient(ox, oy, 3, ox, oy, haloR);
+          g.addColorStop(0, def.color + '66');
+          g.addColorStop(1, def.color + '00');
+          c2d.fillStyle = g;
+          c2d.beginPath();
+          c2d.arc(ox, oy, haloR, 0, Math.PI * 2);
+          c2d.fill();
+        }
+
+        const r = active ? 9 + o.level * 5.5 : 7;
+        c2d.fillStyle = active ? def.color : (isLight ? '#cbd5e1' : '#334155');
+        c2d.beginPath();
+        c2d.arc(ox, oy, isHov ? r + 1.5 : r, 0, Math.PI * 2);
+        c2d.fill();
+
+        if (isHov || active) {
+          c2d.strokeStyle = isLight ? '#0f172a' : '#f8fafc';
+          c2d.lineWidth = isHov ? 1.8 : 1;
+          c2d.beginPath();
+          c2d.arc(ox, oy, r + 3.2, 0, Math.PI * 2);
+          c2d.stroke();
+        }
+
+        // Orb label
+        const txt = labels[def.id] || def.id;
+        c2d.font = `${active || isHov ? '600' : '500'} 11px system-ui, -apple-system, sans-serif`;
+        c2d.fillStyle = active || isHov ? (isLight ? '#0f172a' : '#f1f5f9') : (isLight ? '#64748b' : '#94a3b8');
+        c2d.fillText(txt, ox, oy + r + 13);
+      }
+
+      requestAnimationFrame(renderCanvas);
+    }
+
+    // ---------------- UI Rendering ----------------
+
+    function showToast(msg) {
+      const el = $('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove('show'), 2400);
+    }
+
+    function updatePlayBtn() {
+      const btn = $('btnPlay');
+      btn.classList.toggle('playing', state.playing);
+      $('playIcon').textContent = state.playing ? '❚❚' : '▶';
+      $('playLabel').textContent = state.playing ? L().pause : L().play;
+      $('btnFocusAudio').textContent = state.playing ? L().pauseSound : L().resumeSound;
+    }
+
+    function updateHudStatus() {
+      const activeCnt = LAYER_DEFS.filter((d) => (state.orbs[d.id]?.level || 0) > 0.01).length;
+      $('hudStatus').textContent = state.playing ? L().active(activeCnt) : L().idle;
+    }
+
+    function renderScenes() {
+      const wrap = $('scenePills');
+      const labels = L().scenes;
+      const builtins = Object.keys(BUILTIN_SCENES).map(
+        (k) => `<button class="scene-btn ${state.activeScene === k ? 'active' : ''}" data-scene="${k}">${labels[k]}</button>`
+      );
+      const customs = Object.keys(state.customScenes).map(
+        (k) => `<button class="scene-btn ${state.activeScene === k ? 'active' : ''}" data-scene="${k.replace(/"/g, '&quot;')}">
+          <span>${k.replace(/</g, '&lt;')}</span>
+          <span class="scene-del" data-del="${k.replace(/"/g, '&quot;')}">✕</span>
+        </button>`
+      );
+      wrap.innerHTML = builtins.concat(customs).join('');
+    }
+
+    function renderFaders() {
+      const labels = L().layers;
+      $('faderGrid').innerHTML = LAYER_DEFS.map((def) => {
+        const pct = Math.round((state.orbs[def.id]?.level || 0) * 100);
+        return `
+          <div class="fader-card ${pct > 0 ? 'on' : ''}" id="fc-${def.id}">
+            <div class="fader-top">
+              <span class="fader-label" data-toggle="${def.id}">
+                <span class="orb-dot" style="background:${def.color}"></span>
+                <span>${labels[def.id]}</span>
+              </span>
+              <span class="fader-val" id="fv-${def.id}">${pct}%</span>
+            </div>
+            <input class="fader-range" id="fr-${def.id}" type="range" min="0" max="100" value="${pct}" data-layer="${def.id}" />
+          </div>`;
+      }).join('');
+    }
+
+    function updateFaderRow(id) {
+      const pct = Math.round((state.orbs[id]?.level || 0) * 100);
+      const card = $(`fc-${id}`);
+      const val = $(`fv-${id}`);
+      const rng = $(`fr-${id}`);
+      if (card) card.classList.toggle('on', pct > 0);
+      if (val) val.textContent = `${pct}%`;
+      if (rng) rng.value = String(pct);
+    }
+
+    function applyI18n() {
+      const d = L();
+      $('tTitle').textContent = d.title;
+      $('tSub').textContent = d.sub;
+      $('lMaster').textContent = d.master;
+      $('btnSaveScene').textContent = d.saveMix;
+      $('btnLang').textContent = d.langBtn;
+      $('tChannels').textContent = d.channels;
+      $('btnRandom').textContent = d.drift;
+      $('tTimer').textContent = d.timer;
+      $('btnTimerToggle').textContent = state.timerRunning ? d.stop : d.start;
+      $('hudHint').textContent = d.hint;
+      updatePlayBtn();
+      updateHudStatus();
+      renderScenes();
+      renderFaders();
+    }
+
+    function applyTheme() {
+      document.body.classList.toggle('light', state.theme === 'light');
+    }
+
+    // ---------------- Flow Timer & Pure Focus Mode ----------------
+
+    const RING_CIRC = 2 * Math.PI * 102;
+    let timerHandle = null;
+
+    function fmtMMSS(sec) {
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    }
+
+    function fmtClock(sec) {
+      if (state.timerMin === 0) return '∞';
+      return fmtMMSS(sec);
+    }
+
+    function currentSceneLabel() {
+      if (state.activeScene && L().scenes[state.activeScene]) return L().scenes[state.activeScene];
+      if (state.activeScene) return state.activeScene;
+      const cnt = LAYER_DEFS.filter((d) => (state.orbs[d.id]?.level || 0) > 0.01).length;
+      return L().active(cnt);
+    }
+
+    function syncFocusDisplay() {
+      const txt = state.timerMin === 0 ? fmtMMSS(state.timerElapsed) : fmtMMSS(state.timerLeft);
+      $('focusDigits').textContent = txt;
+      $('focusScene').textContent = state.timerMin === 0 ? `${L().openFlow} · ${currentSceneLabel()}` : currentSceneLabel();
+      $('btnFocusExit').textContent = L().exitFocus;
+      $('btnFocusAudio').textContent = state.playing ? L().pauseSound : L().resumeSound;
+
+      const prog = $('focusRingProg');
+      if (state.timerMin === 0) {
+        prog.style.strokeDashoffset = '0';
+      } else {
+        const total = Math.max(1, state.timerMin * 60);
+        const frac = Math.max(0, Math.min(1, state.timerLeft / total));
+        prog.style.strokeDashoffset = String((RING_CIRC * (1 - frac)).toFixed(2));
+      }
+      document.title = state.timerRunning ? `${txt} · Sound Loom` : L().title;
+    }
+
+    function setFocusMode(on) {
+      document.body.classList.toggle('focus-mode', on);
+      $('focusOverlay').setAttribute('aria-hidden', on ? 'false' : 'true');
+      requestAnimationFrame(resizeCanvas);
+    }
+
+    function stopTimer(reset = true) {
+      clearInterval(timerHandle);
+      timerHandle = null;
+      state.timerRunning = false;
+      state.timerElapsed = 0;
+      if (reset) state.timerLeft = state.timerMin * 60;
+      $('timerClock').textContent = fmtClock(state.timerLeft);
+      $('btnTimerToggle').textContent = L().start;
+      setFocusMode(false);
+      document.title = L().title;
+    }
+
+    function startTimer() {
+      if (!state.playing) togglePlay(true);
+      state.timerRunning = true;
+      state.timerElapsed = 0;
+      if (state.timerMin > 0 && state.timerLeft <= 0) state.timerLeft = state.timerMin * 60;
+      $('btnTimerToggle').textContent = L().stop;
+      setFocusMode(true);
+      syncFocusDisplay();
+      clearInterval(timerHandle);
+      timerHandle = setInterval(() => {
+        if (state.timerMin === 0) {
+          state.timerElapsed += 1;
+          syncFocusDisplay();
+          return;
+        }
+        state.timerLeft = Math.max(0, state.timerLeft - 1);
+        $('timerClock').textContent = fmtClock(state.timerLeft);
+        syncFocusDisplay();
+        // Gentle 10-second fade-out
+        if (state.timerLeft <= 10 && state.timerLeft > 0 && ctx && masterGain) {
+          masterGain.gain.setTargetAtTime(state.master * (state.timerLeft / 10), ctx.currentTime, 0.35);
+        }
+        if (state.timerLeft === 0) {
+          stopTimer(true);
+          togglePlay(false);
+          showToast(L().timerDone);
+        }
+      }, 1000);
+    }
+
+    // ---------------- Save Mix Modal ----------------
+
+    function openSaveModal() {
+      const d = L();
+      $('saveModalTitle').textContent = d.saveTitle;
+      $('saveModalSub').textContent = d.saveSub;
+      $('saveNameInput').placeholder = d.savePlaceholder;
+      $('btnSaveCancel').textContent = d.cancel;
+      $('btnSaveConfirm').textContent = d.saveConfirm;
+
+      const active = LAYER_DEFS.filter((def) => (state.orbs[def.id]?.level || 0) > 0.01);
+      const chips = $('savePreviewChips');
+      if (active.length) {
+        chips.innerHTML = active
+          .map((def) => {
+            const pct = Math.round(state.orbs[def.id].level * 100);
+            return `<span class="modal-chip"><span class="orb-dot" style="background:${def.color}"></span><span>${d.layers[def.id]}</span><span class="modal-chip-pct">${pct}%</span></span>`;
+          })
+          .join('');
+      } else {
+        chips.innerHTML = `<span style="font-size:11.5px;color:var(--muted)">${d.saveEmpty}</span>`;
+      }
+
+      $('saveNameInput').value = '';
+      $('saveModal').classList.add('open');
+      $('saveModal').setAttribute('aria-hidden', 'false');
+      setTimeout(() => $('saveNameInput').focus(), 40);
+    }
+
+    function closeSaveModal() {
+      $('saveModal').classList.remove('open');
+      $('saveModal').setAttribute('aria-hidden', 'true');
+    }
+
+    function confirmSaveModal() {
+      const name = ($('saveNameInput').value || '').trim().slice(0, 20);
+      if (!name) {
+        $('saveNameInput').focus();
+        return;
+      }
+      const snap = {};
+      for (const def of LAYER_DEFS) {
+        const o = state.orbs[def.id];
+        if (o && o.level > 0.01) snap[def.id] = { x: +o.x.toFixed(3), y: +o.y.toFixed(3) };
+      }
+      state.customScenes[name] = snap;
+      state.activeScene = name;
+      persist();
+      renderScenes();
+      closeSaveModal();
+      showToast(L().savedToast(name));
+    }
+
+    // ---------------- Events ----------------
+
+    function bindEvents() {
+      new ResizeObserver(resizeCanvas).observe(canvas.parentElement);
+
+      const getPt = (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const pt = e.touches ? e.touches[0] : e;
+        return { x: pt.clientX - rect.left, y: pt.clientY - rect.top };
+      };
+
+      canvas.addEventListener('pointerdown', (e) => {
+        const { x, y } = getPt(e);
+        const hit = hitOrb(x, y);
+        if (!hit) return;
+        const now = Date.now();
+        if (lastClick.id === hit && now - lastClick.t < 320) {
+          // Double click toggles orb in/out
+          const def = LAYER_DEFS.find((d) => d.id === hit);
+          const cur = state.orbs[hit];
+          const nextLv = cur.level > 0.02 ? 0 : 0.62;
+          const p = posFromLevel(def, nextLv, cur.x, cur.y);
+          state.orbs[hit] = { x: p.x, y: p.y, level: levelFromPos(p.x, p.y) };
+          syncAudioParams();
+          updateFaderRow(hit);
+          updateHudStatus();
+          persist();
+          lastClick = { id: '', t: 0 };
+          return;
+        }
+        lastClick = { id: hit, t: now };
+        draggingId = hit;
+        canvas.classList.add('dragging');
+        canvas.setPointerCapture(e.pointerId);
+        if (!state.playing) togglePlay(true);
+        moveOrb(hit, x, y);
+      });
+
+      canvas.addEventListener('pointermove', (e) => {
+        const { x, y } = getPt(e);
+        if (draggingId) {
+          moveOrb(draggingId, x, y);
+        } else {
+          hoveredId = hitOrb(x, y);
+          canvas.style.cursor = hoveredId ? 'grab' : 'default';
+        }
+      });
+
+      canvas.addEventListener('pointerup', () => {
+        if (draggingId) {
+          draggingId = null;
+          canvas.classList.remove('dragging');
+          persist();
+          renderScenes();
+        }
+      });
+
+      $('btnPlay').addEventListener('click', () => togglePlay());
+
+      $('masterSlider').addEventListener('input', (e) => {
+        state.master = Number(e.target.value) / 100;
+        $('masterVal').textContent = `${e.target.value}%`;
+        syncAudioParams();
+        persist();
+      });
+
+      $('scenePills').addEventListener('click', (e) => {
+        const del = e.target.closest('[data-del]');
+        if (del) {
+          e.stopPropagation();
+          const name = del.getAttribute('data-del');
+          delete state.customScenes[name];
+          persist();
+          renderScenes();
+          return;
+        }
+        const btn = e.target.closest('[data-scene]');
+        if (!btn) return;
+        applyScene(btn.getAttribute('data-scene'));
+        if (btn.getAttribute('data-scene') !== 'silence' && !state.playing) togglePlay(true);
+      });
+
+      $('faderGrid').addEventListener('input', (e) => {
+        const rng = e.target.closest('[data-layer]');
+        if (!rng) return;
+        const id = rng.getAttribute('data-layer');
+        const def = LAYER_DEFS.find((d) => d.id === id);
+        const cur = state.orbs[id] || orbRestPos(def);
+        const p = posFromLevel(def, Number(rng.value) / 100, cur.x, cur.y);
+        state.orbs[id] = { x: p.x, y: p.y, level: levelFromPos(p.x, p.y) };
+        state.activeScene = '';
+        if (!state.playing && Number(rng.value) > 0) togglePlay(true);
+        syncAudioParams();
+        updateFaderRow(id);
+        updateHudStatus();
+        persist();
+      });
+
+      $('faderGrid').addEventListener('click', (e) => {
+        const lbl = e.target.closest('[data-toggle]');
+        if (!lbl) return;
+        const id = lbl.getAttribute('data-toggle');
+        const def = LAYER_DEFS.find((d) => d.id === id);
+        const cur = state.orbs[id];
+        const nextLv = cur.level > 0.02 ? 0 : 0.58;
+        const p = posFromLevel(def, nextLv, cur.x, cur.y);
+        state.orbs[id] = { x: p.x, y: p.y, level: levelFromPos(p.x, p.y) };
+        if (!state.playing && nextLv > 0) togglePlay(true);
+        syncAudioParams();
+        updateFaderRow(id);
+        updateHudStatus();
+        persist();
+      });
+
+      $('btnRandom').addEventListener('click', () => {
+        const chosen = [...LAYER_DEFS].sort(() => Math.random() - 0.5).slice(0, 3);
+        const chosenIds = new Set(chosen.map((d) => d.id));
+        for (const def of LAYER_DEFS) {
+          if (chosenIds.has(def.id)) {
+            const ang = Math.random() * Math.PI * 2;
+            const rad = 0.2 + Math.random() * 0.45;
+            const x = Math.cos(ang) * rad;
+            const y = Math.sin(ang) * rad;
+            state.orbs[def.id] = { x, y, level: levelFromPos(x, y) };
+          } else {
+            const r = orbRestPos(def);
+            state.orbs[def.id] = { x: r.x, y: r.y, level: 0 };
+          }
+        }
+        state.activeScene = '';
+        if (!state.playing) togglePlay(true);
+        syncAudioParams();
+        renderScenes();
+        renderFaders();
+        updateHudStatus();
+        persist();
+      });
+
+      $('btnSaveScene').addEventListener('click', openSaveModal);
+      $('btnSaveClose').addEventListener('click', closeSaveModal);
+      $('btnSaveCancel').addEventListener('click', closeSaveModal);
+      $('btnSaveConfirm').addEventListener('click', confirmSaveModal);
+      $('saveModal').addEventListener('click', (e) => {
+        if (e.target === $('saveModal')) closeSaveModal();
+      });
+      $('saveNameInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') confirmSaveModal();
+        if (e.key === 'Escape') closeSaveModal();
+      });
+
+      $('btnLang').addEventListener('click', () => {
+        state.lang = state.lang === 'zh-CN' ? 'en' : 'zh-CN';
+        applyI18n();
+      });
+
+      $('btnTheme').addEventListener('click', () => {
+        state.theme = state.theme === 'dark' ? 'light' : 'dark';
+        applyTheme();
+      });
+
+      $('timerPresets').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-min]');
+        if (!btn) return;
+        state.timerMin = Number(btn.getAttribute('data-min'));
+        $('timerPresets').querySelectorAll('.t-btn').forEach((b) => b.classList.toggle('active', b === btn));
+        stopTimer(true);
+      });
+
+      $('btnTimerToggle').addEventListener('click', () => {
+        if (state.timerRunning) stopTimer(true);
+        else startTimer();
+      });
+
+      $('btnFocusAudio').addEventListener('click', () => togglePlay());
+      $('btnFocusExit').addEventListener('click', () => stopTimer(true));
+
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          if ($('saveModal').classList.contains('open')) {
+            closeSaveModal();
+            return;
+          }
+          if (state.timerRunning) {
+            stopTimer(true);
+            return;
+          }
+        }
+        if (e.code === 'Space' && e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA') {
+          e.preventDefault();
+          togglePlay();
+        }
+      });
+    }
+
+    // Boot
+    loadSaved();
+    $('masterSlider').value = String(Math.round(state.master * 100));
+    $('masterVal').textContent = `${Math.round(state.master * 100)}%`;
+    applyTheme();
+    applyI18n();
+    resizeCanvas();
+    bindEvents();
+    requestAnimationFrame(renderCanvas);
+  })();
+  </script>
+</body>
+</html>
